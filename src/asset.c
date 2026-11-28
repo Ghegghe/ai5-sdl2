@@ -313,8 +313,9 @@ struct archive_data *asset_effect_load(const char *name)
 	if (!arc[ASSET_EFFECT])
 		return asset_fs_load(name);
 	struct archive_data *file = archive_get(arc[ASSET_EFFECT], name);
+	// fan translation: voices (VOICE_x\nnnn.wav -> .ogg) are loose files next to EFFECT.ARC
 	if (!file)
-		return NULL;
+		return asset_fs_load(name);
 	free(asset_effect_name);
 	asset_effect_name = xstrdup(name);
 	return file;
