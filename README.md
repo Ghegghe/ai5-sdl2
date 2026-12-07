@@ -53,7 +53,7 @@ With the options below (games that wait for a click with `System.wait`):
 | Key                  | Action                                         | Option           |
 | -------------------- | ---------------------------------------------- | ---------------- |
 | up arrow / wheel up  | Open the backlog (games without one)           | `BACKLOG=1`      |
-| space                | Next page, as a click                          | `SPACEADVANCE=1` |
+| space                | Next page, as a click (where a click does)     | `SPACEADVANCE=1` |
 | a                    | Toggle auto mode (a click switches it off)     | `AUTOMODE=1`     |
 
 Some games have game-specific key bindings.

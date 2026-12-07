@@ -14,34 +14,38 @@
  * along with this program; if not, see <http://gnu.org/licenses/>.
  */
 
+
 #ifndef AI5_CLICK_WAIT_H
 #define AI5_CLICK_WAIT_H
 
 #include <stdbool.h>
 
-#include "input.h"
-
 /*
- * The engine's commands in a wait for a click, in one place for the two waits
- * there are: System.wait (sys_wait) and the empty menu of YU-NO's full screen
- * pages (menu_exec). Start with click_wait_start, then call click_wait_step at
- * each step of the wait.
+ * The engine's wait for a click (see click_wait.c for the whole picture).
+ *
+ * A wait: click_wait_begin, then click_wait_step at each step of its loop, then
+ * click_wait_end. Waits nest (the empty menu runs a procedure that runs
+ * System.wait).
  */
 struct click_wait {
 	bool up_was_down;
 	bool a_was_down;
+	bool gave_click; // a virtual click was given at the last step
 };
 
 enum click_wait_step {
 	CLICK_WAIT_NONE,    // nothing: go on waiting
 	CLICK_WAIT_HANDLED, // the engine did something (backlog, auto mode off)
 	CLICK_WAIT_SKIP,    // Ctrl is held: skip the text
-	CLICK_WAIT_KEY,     // click, Enter or space (SPACEADVANCE): next page
+	CLICK_WAIT_CLICK,   // a click (or Enter, or space, or the engine's own click)
 	CLICK_WAIT_AUTO,    // the auto mode turns the page
 };
 
-void click_wait_start(struct click_wait *w);
-// *key is set for CLICK_WAIT_KEY
-enum click_wait_step click_wait_step(struct click_wait *w, enum input_event_type *key);
+void click_wait_begin(struct click_wait *w);
+void click_wait_end(struct click_wait *w);
+enum click_wait_step click_wait_step(struct click_wait *w);
+// for a wait that does not end by itself (the empty menu): the auto mode turns
+// the page with a click, handled by the wait as any other click
+void click_wait_give_click(struct click_wait *w);
 
 #endif // AI5_CLICK_WAIT_H

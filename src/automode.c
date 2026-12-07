@@ -16,13 +16,15 @@
 
 /*
  * Auto mode (AUTOMODE=1). The A key switches it on and off; while it is on, a
- * wait for a click (System.wait, and the empty menu that waits for the click of
- * YU-NO's full screen pages) ends by itself when
+ * wait for a click (click_wait.c) ends by itself when
  *   - AUTOMODEWAIT + characters of the page * AUTOMODEDELAY ms have passed, and
  *   - the voice of the page, if any, has ended AUTOMODEWAIT ms ago.
- * A click, Enter or space (SPACEADVANCE) switches it off without turning the
- * page. A mark (two triangles, in the game's own box if it has one) in the top
- * left corner of the screen shows it is on.
+ * A click of the player switches it off without turning the page (click_wait.c).
+ * A mark (two triangles, in the game's own box if it has one) in the top left
+ * corner of the screen shows it is on.
+ *
+ * This file only keeps the time: what the engine tells it (characters
+ * written, voices played, pages turned) and whether the page can turn.
  */
 
 #include <SDL.h>
@@ -32,6 +34,7 @@
 
 #include "audio.h"
 #include "automode.h"
+#include "gfx_layer.h"
 #include "gfx_private.h"
 #include "input.h"
 #include "ui_frame.h"
@@ -46,7 +49,6 @@ static unsigned chars = 0;
 static bool voice = false;
 static enum audio_channel voice_ch;
 static uint32_t voice_end_t = 0;
-static bool skip_next_wait = false;
 static SDL_Texture *label = NULL;
 static int label_w, label_h;
 
@@ -106,14 +108,15 @@ void automode_sound(enum audio_channel ch)
 		voice = false;
 }
 
-void automode_wait_start(void)
+// a wait for a click starts: the time of the page counts from here
+void automode_page_start(void)
 {
 	wait_t0 = SDL_GetTicks();
 }
 
 // the page is turned: what comes next belongs to the next page (the voice of a
 // page starts before its text)
-void automode_wait_end(void)
+void automode_page_end(void)
 {
 	chars = 0;
 	voice = false;
@@ -137,27 +140,6 @@ bool automode_ready(void)
 	return t - wait_t0 >= config.automode_wait + chars * config.automode_delay;
 }
 
-void automode_skip_next_wait(bool skip)
-{
-	skip_next_wait = skip;
-}
-
-bool automode_take_skip(void)
-{
-	bool skip = skip_next_wait;
-	skip_next_wait = false;
-	return skip;
-}
-
-enum input_event_type automode_advance_key(void)
-{
-	if (input_down(INPUT_ACTIVATE))
-		return INPUT_ACTIVATE;
-	if (config.space_advance && input_down(INPUT_SPACE))
-		return INPUT_SPACE;
-	return INPUT_NONE;
-}
-
 /*
  * The mark: two equal triangles in a row (fast forward), white with a shadow.
  * One triangle, MARK_H rows: the width of each row, from the top; the second
@@ -170,8 +152,7 @@ static const int tri_w[MARK_H] = { 1, 3, 4, 6, 8, 9, 9, 8, 6, 4, 3, 1 };
 
 static void fill_px(SDL_Surface *s, int x, int y, int w, SDL_Color c)
 {
-	SDL_Rect r = { x, y, w, 1 };
-	SDL_CALL(SDL_FillRect, s, &r, SDL_MapRGBA(s->format, c.r, c.g, c.b, c.a));
+	gfx_layer_fill(s, &(SDL_Rect){ x, y, w, 1 }, c);
 }
 
 static void draw_mark(SDL_Surface *s, int x, int y, SDL_Color c)
@@ -200,20 +181,19 @@ static void make_label(void)
 	if (!s) {
 		label_w = mark_w + LABEL_PAD * 2;
 		label_h = mark_h + LABEL_PAD * 2;
-		SDL_CTOR(SDL_CreateRGBSurfaceWithFormat, s, 0, label_w, label_h, 32,
-				SDL_PIXELFORMAT_ARGB8888);
-		SDL_CALL(SDL_FillRect, s, NULL, SDL_MapRGBA(s->format, 0, 0, 0, LABEL_ALPHA));
+		s = gfx_layer_surface(label_w, label_h);
+		gfx_layer_fill(s, NULL, (SDL_Color){ 0, 0, 0, LABEL_ALPHA });
 		x = y = LABEL_PAD;
 	}
 	draw_mark(s, x + 1, y + 1, (SDL_Color){ 0, 0, 0, 255 });
 	draw_mark(s, x, y, (SDL_Color){ 255, 255, 255, 255 });
 
-	SDL_CTOR(SDL_CreateTextureFromSurface, label, gfx.renderer, s);
-	SDL_CALL(SDL_SetTextureBlendMode, label, SDL_BLENDMODE_BLEND);
+	label = gfx_layer_texture(s);
 	SDL_FreeSurface(s);
 }
 
-// called by gfx_update, after the game picture
+// on the engine's layer (gfx_layer.c), over the game's retouches and under the
+// backlog
 void automode_draw(void)
 {
 	if (!on)
@@ -221,6 +201,5 @@ void automode_draw(void)
 	if (!label)
 		make_label();
 	// always in the top left corner of the screen, whatever the picture
-	SDL_Rect dst = { 0, 0, label_w, label_h };
-	SDL_CALL(SDL_RenderCopy, gfx.renderer, label, NULL, &dst);
+	gfx_layer_copy(label, &(SDL_Rect){ 0, 0, label_w, label_h });
 }

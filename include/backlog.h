@@ -56,7 +56,7 @@ const char *backlog_native_entry_voice(unsigned no);
 
 // the backlog screen (backlog_view.c)
 void backlog_view_reset(bool *up_was_down);
-bool backlog_view_check(bool up_key, bool *up_was_down);
+bool backlog_view_check(bool *up_was_down);
 void backlog_view_draw(void);
 bool backlog_view_is_open(void);
 

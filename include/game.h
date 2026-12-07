@@ -130,10 +130,15 @@ struct game {
 	// the game's own box for the boxes drawn by the engine (backlog, auto mode
 	// mark), e.g. "SWAKU2.GP8"; NULL = a plain dark box
 	const char *ui_frame;
-	// draws the game's own changes over the screen picture (after it, before
-	// the engine's marks); with backlog_open, the backlog is about to be drawn.
-	// Returns true if the text window was hidden (no "continues" mark).
-	bool (*draw_overlay)(bool backlog_open);
+	// draws the game's own retouches on the engine's layer (gfx_layer.c), first,
+	// under the engine's marks; with backlog_open, the backlog is about to be
+	// drawn over them. Returns true if the text window was hidden (no
+	// "continues" mark).
+	bool (*draw_layer)(bool backlog_open);
+	// a menu with no entries is the game's wait for a click (YU-NO: the full
+	// screen pages, call(60) in DEF.SMES): the engine's commands of the wait
+	// for a click work there too (click_wait.c)
+	bool empty_menu_is_click_wait;
 	// VM implementation (vm_ai5 or vm_aiw)
 	struct vm_impl vm;
 	// VM opcode tables

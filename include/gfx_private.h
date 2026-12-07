@@ -90,6 +90,7 @@ void _gfx_indexed_copy_masked(int src_x, int src_y, int w, int h, SDL_Surface *s
 unsigned _gfx_text_draw_glyph(SDL_Surface *dst, int x, int y, uint32_t ch);
 void ui_draw_text(SDL_Surface *s, int x, int y, const char *text, SDL_Color color);
 int ui_measure_text(const char *text);
+void gfx_page_mark_draw(bool allowed);
 void gfx_text_engine_begin(int size, int weight);
 void gfx_text_engine_end(void);
 unsigned gfx_text_engine_advance(uint32_t ch);

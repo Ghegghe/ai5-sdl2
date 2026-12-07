@@ -59,6 +59,30 @@ static bool key_down[INPUT_NR_INPUTS] = {0};
 
 uint32_t cursor_swap_event = 0;
 
+/*
+ * The engine's wait for a click (click_wait.c). While one is on, the click
+ * (INPUT_ACTIVATE) is also space, with SPACEADVANCE=1. The virtual click is a
+ * click given by the engine (the auto mode in an empty menu): it is down until
+ * taken back, or until a wait for the click to be released.
+ */
+static bool click_aliases = false;
+static bool virtual_click = false;
+
+void input_click_aliases(bool on)
+{
+	click_aliases = on;
+}
+
+void input_virtual_click(bool on)
+{
+	virtual_click = on;
+}
+
+bool input_virtual_click_down(void)
+{
+	return virtual_click;
+}
+
 // wheel notches since the last input_wheel_take (up > 0, down < 0)
 static int wheel_notches = 0;
 
@@ -472,6 +496,12 @@ bool input_down(enum input_event_type type)
 	handle_events();
 	if (key_down[type] || SDL_GetTicks() - key_down_timestamp[type] < 30)
 		return true;
+	if (type == INPUT_ACTIVATE) {
+		if (virtual_click)
+			return true;
+		if (click_aliases && config.space_advance && input_down(INPUT_SPACE))
+			return true;
+	}
 	if (have_analog_dpad() && event_is_dir(type)) {
 		if (config.controller.left_stick == CONFIG_STICK_DPAD) {
 			float x = controller_get_stick_axis(SDL_CONTROLLER_AXIS_LEFTX);
@@ -499,6 +529,9 @@ bool input_down(enum input_event_type type)
 
 void _input_wait_until_up(enum input_event_type type)
 {
+	// the engine's click is released at once
+	if (type == INPUT_ACTIVATE)
+		virtual_click = false;
 	while (input_down(type)) {
 		vm_peek();
 		vm_delay(16);

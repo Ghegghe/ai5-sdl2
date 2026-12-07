@@ -386,37 +386,37 @@ void sys_wait(struct param_list *params)
 {
 	texthook_commit();
 	if (params->nr_params == 0 || vm_expr_param(params, 0) == 0) {
+		// the click closes the line of the native backlog
 		backlog_native_commit();
-		// the click the engine gave to an empty menu (auto mode, space)
-		if (automode_take_skip()) {
-			automode_wait_end();
-			return;
-		}
+		// the engine's wait for a click (click_wait.c)
 		struct click_wait w;
-		click_wait_start(&w);
-		while (true) {
-			enum input_event_type key;
-			switch (click_wait_step(&w, &key)) {
+		click_wait_begin(&w);
+		bool done = false;
+		while (!done) {
+			switch (click_wait_step(&w)) {
 			case CLICK_WAIT_HANDLED:
 				continue;
 			case CLICK_WAIT_SKIP:
 				vm_peek();
 				vm_delay(config.msg_skip_delay);
-				automode_wait_end();
-				return;
-			case CLICK_WAIT_KEY:
-				input_wait_until_up(key);
-				automode_wait_end();
-				return;
+				done = true;
+				break;
+			case CLICK_WAIT_CLICK:
+				input_wait_until_up(INPUT_ACTIVATE);
+				done = true;
+				break;
 			case CLICK_WAIT_AUTO:
-				automode_wait_end();
-				return;
+				done = true;
+				break;
 			case CLICK_WAIT_NONE:
+				vm_peek();
+				vm_delay(16);
 				break;
 			}
-			vm_peek();
-			vm_delay(16);
 		}
+		click_wait_end(&w);
+		// the page is turned
+		automode_page_end();
 	} else {
 		vm_timer_t timer = vm_timer_create();
 		vm_timer_t target_t = timer + (params->params[0].val / 4) * 15;

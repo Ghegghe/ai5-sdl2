@@ -17,11 +17,15 @@
 /*
  * The screen of the native backlog (BACKLOG=1).
  *
- * It is drawn by the engine, over the game picture when it goes to the window
- * (like the "continues" mark of AUTOPAGEMARK): a darkened area in the game's own
- * box (game->ui_frame, if any), then the text of the entries. The game's surfaces are never touched, so nothing has to be put
- * back when it closes. The text is read from the entries (backlog.c), not drawn
- * by running them again: no script code runs while the backlog is open.
+ * It is drawn on the engine's layer (gfx_layer.c), over everything else: a
+ * darkened area in the game's own box (game->ui_frame, if any), then the text of
+ * the entries. The game's surfaces are never touched, so nothing has to be put
+ * back when it closes. The text is read from the entries (backlog_native.c),
+ * not drawn by running them again: no script code runs while the backlog is
+ * open.
+ *
+ * It opens from a wait for a click (click_wait.c), and runs its own loop until
+ * it closes; then the wait goes on.
  *
  * Commands (in the wait for a click, and in the empty menu that waits for the
  * click of full screen pages):
@@ -46,6 +50,7 @@
 #include "backlog.h"
 #include "cursor.h"
 #include "game.h"
+#include "gfx_layer.h"
 #include "gfx_private.h"
 #include "input.h"
 #include "memory.h"
@@ -87,6 +92,7 @@ struct view_entry {
 static struct {
 	bool open;
 	SDL_Rect r;
+	SDL_Rect dim_r; // the darkened part: inside the box, if there is one
 	struct view_entry *entries;
 	unsigned nr;
 	int sel;
@@ -259,8 +265,7 @@ static void scroll_to_selected(void)
 
 static void fill(SDL_Surface *s, int x, int y, int w, int h, SDL_Color c)
 {
-	SDL_Rect r = { x, y, w, h };
-	SDL_CALL(SDL_FillRect, s, &r, SDL_MapRGBA(s->format, c.r, c.g, c.b, c.a));
+	gfx_layer_fill(s, &(SDL_Rect){ x, y, w, h }, c);
 }
 
 // a triangle 9 wide and 5 high, pointing up (dir < 0) or down: more text there
@@ -322,10 +327,7 @@ static SDL_Color token_color(uint32_t tok)
 
 static void render(void)
 {
-	SDL_Surface *s;
-	SDL_CTOR(SDL_CreateRGBSurfaceWithFormat, s, 0, view.r.w, view.r.h, 32,
-			SDL_PIXELFORMAT_ARGB8888);
-	SDL_CALL(SDL_FillRect, s, NULL, SDL_MapRGBA(s->format, 0, 0, 0, 0));
+	SDL_Surface *s = gfx_layer_surface(view.r.w, view.r.h);
 
 	gfx_text_engine_begin(FONT_SIZE, view.weight);
 	const int top = view.pad_y;
@@ -371,8 +373,7 @@ static void render(void)
 
 	if (view.texture)
 		SDL_DestroyTexture(view.texture);
-	SDL_CTOR(SDL_CreateTextureFromSurface, view.texture, gfx.renderer, s);
-	SDL_CALL(SDL_SetTextureBlendMode, view.texture, SDL_BLENDMODE_BLEND);
+	view.texture = gfx_layer_texture(s);
 	SDL_FreeSurface(s);
 	gfx_screen_dirty();
 }
@@ -382,19 +383,15 @@ bool backlog_view_is_open(void)
 	return view.open;
 }
 
-// called by gfx_update, after the game picture
+// on the engine's layer (gfx_layer.c), over everything else
 void backlog_view_draw(void)
 {
 	if (!view.open || !view.texture)
 		return;
-	SDL_CALL(SDL_SetRenderDrawBlendMode, gfx.renderer, SDL_BLENDMODE_BLEND);
-	SDL_CALL(SDL_SetRenderDrawColor, gfx.renderer, 0, 0, 0, DIM_ALPHA);
-	SDL_CALL(SDL_RenderFillRect, gfx.renderer, &view.r);
-	SDL_CALL(SDL_SetRenderDrawColor, gfx.renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
-	SDL_CALL(SDL_SetRenderDrawBlendMode, gfx.renderer, SDL_BLENDMODE_NONE);
+	gfx_layer_dim(&view.dim_r, DIM_ALPHA);
 	if (view.frame)
-		SDL_CALL(SDL_RenderCopy, gfx.renderer, view.frame, NULL, &view.r);
-	SDL_CALL(SDL_RenderCopy, gfx.renderer, view.texture, NULL, &view.r);
+		gfx_layer_copy(view.frame, &view.r);
+	gfx_layer_copy(view.texture, &view.r);
 }
 
 // the entry under the point (x,y) of the screen, or -1
@@ -468,13 +465,17 @@ static void view_run(void)
 
 	// the game's box around the area, if it has one
 	view.pad_x = view.pad_y = PAD;
+	view.dim_r = view.r;
 	SDL_Surface *frame = ui_frame_make(view.r.w, view.r.h, false);
 	if (frame) {
 		struct ui_frame_insets in = ui_frame_insets();
 		view.pad_x = max(in.l, in.r) + FRAME_PAD;
 		view.pad_y = max(in.t, in.b) + FRAME_PAD;
-		SDL_CTOR(SDL_CreateTextureFromSurface, view.frame, gfx.renderer, frame);
-		SDL_CALL(SDL_SetTextureBlendMode, view.frame, SDL_BLENDMODE_BLEND);
+		// only the inside is darkened: outside the corners of the box the
+		// picture stays as it is
+		view.dim_r = (SDL_Rect) { view.r.x + in.l, view.r.y + in.t,
+			view.r.w - in.l - in.r, view.r.h - in.t - in.b };
+		view.frame = gfx_layer_texture(frame);
 		SDL_FreeSurface(frame);
 	}
 
@@ -567,10 +568,10 @@ static void view_run(void)
 }
 
 /*
- * In a wait for a click: start with backlog_view_reset, then call
- * backlog_view_check at each step. With up_key, the up arrow opens it too
- * (not in a menu with entries, where it moves the cursor). Returns true if the
- * backlog was opened (and is now closed).
+ * In a wait for a click (click_wait.c): backlog_view_reset when it starts, then
+ * backlog_view_check at each step. The up arrow (just pressed, not held from
+ * before) or the wheel up opens the backlog, if it has entries. Returns true if
+ * it was opened (and is now closed).
  */
 void backlog_view_reset(bool *up_was_down)
 {
@@ -580,17 +581,15 @@ void backlog_view_reset(bool *up_was_down)
 	*up_was_down = input_down(INPUT_UP);
 }
 
-bool backlog_view_check(bool up_key, bool *up_was_down)
+bool backlog_view_check(bool *up_was_down)
 {
 	if (!backlog_native_enabled())
 		return false;
 	bool open = input_wheel_take() > 0;
-	if (up_key) {
-		bool down = input_down(INPUT_UP);
-		if (down && !*up_was_down)
-			open = true;
-		*up_was_down = down;
-	}
+	const bool down = input_down(INPUT_UP);
+	if (down && !*up_was_down)
+		open = true;
+	*up_was_down = down;
 	if (!open || !backlog_native_count())
 		return false;
 	view_run();

@@ -49,6 +49,11 @@ void handle_events(void);
 void input_key_event(enum input_event_type type, bool down);
 bool input_down(enum input_event_type type);
 int input_wheel_take(void);
+// the wait for a click (click_wait.c): space counts as a click (SPACEADVANCE)
+void input_click_aliases(bool on);
+// a click given by the engine: INPUT_ACTIVATE is down until taken back
+void input_virtual_click(bool on);
+bool input_virtual_click_down(void);
 void _input_wait_until_up(enum input_event_type type);
 void input_wait_until_up(enum input_event_type type);
 enum input_event_type parse_input_event_type(const char *str);

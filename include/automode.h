@@ -20,7 +20,6 @@
 #include <stdbool.h>
 
 #include "audio.h"
-#include "input.h"
 
 // auto mode (AUTOMODE=1): the text goes on by itself, A switches it on and off
 bool automode_is_on(void);
@@ -33,21 +32,13 @@ void automode_char(void);
 void automode_voice(enum audio_channel ch);
 void automode_sound(enum audio_channel ch);
 
-// a wait for a click: start, end, and whether the page can go on by itself
-void automode_wait_start(void);
-void automode_wait_end(void);
+// a wait for a click: the page starts (its time counts from here), the page
+// is turned, and whether it can turn by itself now
+void automode_page_start(void);
+void automode_page_end(void);
 bool automode_ready(void);
 
-// the next wait for a click returns at once (the click the engine gives to an
-// empty menu)
-void automode_skip_next_wait(bool skip);
-bool automode_take_skip(void);
-
-// the key that turns the page now (click, Enter, or space with SPACEADVANCE), or
-// INPUT_NONE
-enum input_event_type automode_advance_key(void);
-
-// the AUTO label, drawn by gfx_update
+// the mark, on the engine's layer (gfx_layer.c)
 void automode_draw(void);
 
 #endif // AI5_AUTOMODE_H

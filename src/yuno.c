@@ -34,6 +34,7 @@
 #include "classics.h"
 #include "cursor.h"
 #include "game.h"
+#include "gfx_layer.h"
 #include "gfx_private.h"
 #include "input.h"
 #include "menu.h"
@@ -340,8 +341,8 @@ static void yuno_audio(struct param_list *params)
 
 /*
  * Area of the main picture (native backlog): 512x288 at 64,0, or the whole
- * screen while a full screen CG is shown (var4[19] = 1, from call(61) to
- * call(62)).
+ * screen while a full screen CG is shown (var4[19] = 1: DEF.SMES,
+ * procedure[61] sets it, procedure[62] clears it).
  */
 static void yuno_picture_rect(SDL_Rect *r)
 {
@@ -361,9 +362,13 @@ static void yuno_picture_rect(SDL_Rect *r)
  * window with the picture. (var16[8], 1 while it is hidden, is not reliable:
  * before the first call(60) it holds what other code left there.)
  *
+ * (DEF.SMES, procedure[61] and procedure[38].)
+ *
  * The inside of ICLS is a checker of black and transparent pixels: over a big
- * picture it hides the letters. Only on the screen (the game's surfaces are
- * not touched):
+ * picture it hides the letters. The checker is already in the screen surface,
+ * so a dark veil over it would not remove it: the window is rebuilt from the
+ * clean picture. On the engine's layer only (gfx_layer.c; the game's surfaces
+ * are not touched):
  *   - with the backlog open, the window is hidden: the picture under it is
  *     drawn in its place;
  *   - with TEXTWINDOWDIM=n, the inside becomes the picture darkened by n% (the
@@ -373,7 +378,7 @@ static void yuno_picture_rect(SDL_Rect *r)
  */
 #define ICLS_INSET 8 // the border of ICLS, around its checkered inside
 
-static bool yuno_draw_overlay(bool backlog_open)
+static bool yuno_draw_layer(bool backlog_open)
 {
 	static SDL_Texture *t = NULL;
 	static int t_w = 0, t_h = 0;
@@ -415,7 +420,8 @@ static bool yuno_draw_overlay(bool backlog_open)
 		free(px);
 		SDL_CTOR(SDL_CreateTexture, t, gfx.renderer, SDL_PIXELFORMAT_ARGB8888,
 				SDL_TEXTUREACCESS_STREAMING, w, h);
-		SDL_CALL(SDL_SetTextureBlendMode, t, SDL_BLENDMODE_BLEND);
+		// pixels either transparent (the border, left to the game) or opaque
+		gfx_layer_texture_mode(t);
 		px = xmalloc(w * h * sizeof(uint32_t));
 		t_w = w;
 		t_h = h;
@@ -452,8 +458,7 @@ static bool yuno_draw_overlay(bool backlog_open)
 		}
 	}
 	SDL_CALL(SDL_UpdateTexture, t, NULL, px, w * sizeof(uint32_t));
-	SDL_Rect r = { wx, wy, w, h };
-	SDL_CALL(SDL_RenderCopy, gfx.renderer, t, NULL, &r);
+	gfx_layer_copy(t, &(SDL_Rect){ wx, wy, w, h });
 	return backlog_open;
 }
 
@@ -1190,7 +1195,8 @@ struct game game_yuno = {
 	.draw_text_han = yuno_draw_text,
 	.picture_rect = yuno_picture_rect,
 	.ui_frame = "SWAKU2.GP8",
-	.draw_overlay = yuno_draw_overlay,
+	.draw_layer = yuno_draw_layer,
+	.empty_menu_is_click_wait = true,
 	.vm = VM_AI5,
 	.expr_op = { CLASSICS_EXPR_OP },
 	.stmt_op = {

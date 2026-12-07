@@ -19,7 +19,6 @@
 #include "nulib.h"
 #include "ai5/mes.h"
 
-#include "automode.h"
 #include "backlog.h"
 #include "click_wait.h"
 #include "game.h"
@@ -80,33 +79,6 @@ void menu_define(unsigned menu_no, bool empty)
 	menu_no_to_index_table[menu_no] = i;
 }
 
-/*
- * A menu with no entries is a wait for a click (YU-NO's full screen pages): the
- * engine's commands work there as in System.wait (click_wait.c). The auto mode
- * and space turn the page as the click does, with procedure 32; the System.wait
- * that procedure runs returns at once, as with the click (the key is still down).
- * The click and Enter, and Ctrl, are left to the menu, as before. Returns true
- * if the step is done.
- */
-static bool empty_menu_wait(struct click_wait *w)
-{
-	enum input_event_type key;
-	enum click_wait_step step = click_wait_step(w, &key);
-	if (step == CLICK_WAIT_HANDLED)
-		return true;
-	bool space = step == CLICK_WAIT_KEY && key == INPUT_SPACE;
-	if (!space && step != CLICK_WAIT_AUTO)
-		return false;
-	automode_skip_next_wait(true);
-	vm_call_procedure(32);
-	automode_skip_next_wait(false);
-	automode_wait_end();
-	automode_wait_start();
-	if (space)
-		input_wait_until_up(INPUT_SPACE);
-	return true;
-}
-
 void menu_exec(void)
 {
 	for (int i = 32; i < 40; i++) {
@@ -124,17 +96,27 @@ void menu_exec(void)
 	texthook_set_buffered(false);
 	vm_call_procedure(38);
 	texthook_set_buffered(true);
-	// a menu with no entries is a wait for a click (YU-NO's full screen pages):
-	// the native backlog opens there too
-	const bool empty_menu = count_entries() == 0;
+	/*
+	 * A menu with no entries can be the game's wait for a click (YU-NO's full
+	 * screen pages, game->empty_menu_is_click_wait): the engine's commands of
+	 * the wait for a click work there too (click_wait.c). The click, space
+	 * and the auto mode's click all go to the click below, as before.
+	 */
+	const bool click_wait = game->empty_menu_is_click_wait && count_entries() == 0;
 	struct click_wait w;
-	if (empty_menu)
-		click_wait_start(&w);
+	if (click_wait)
+		click_wait_begin(&w);
 	while (true) {
 		if (vm_flag_is_on(FLAG_MENU_RETURN) || vm_flag_is_on(FLAG_RETURN))
 			break;
-		if (empty_menu && empty_menu_wait(&w))
-			continue;
+		if (click_wait) {
+			enum click_wait_step step = click_wait_step(&w);
+			if (step == CLICK_WAIT_HANDLED)
+				continue;
+			if (step == CLICK_WAIT_AUTO)
+				click_wait_give_click(&w);
+			// Ctrl does not skip here, as before
+		}
 		// update menu
 		vm_call_procedure(39);
 		if (input_down(INPUT_ACTIVATE)) {
@@ -162,6 +144,8 @@ void menu_exec(void)
 			vm_delay(16);
 		}
 	}
+	if (click_wait)
+		click_wait_end(&w);
 	menu_initialized = false;
 	backlog_native_mute(false);
 }

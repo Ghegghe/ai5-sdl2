@@ -26,9 +26,8 @@
 #include "ai5/cg.h"
 
 #include "ai5.h"
-#include "automode.h"
-#include "backlog.h"
 #include "game.h"
+#include "gfx_layer.h"
 #include "gfx_private.h"
 #include "vm.h"
 
@@ -431,10 +430,13 @@ static bool page_mark_visible(void)
 	return ((SDL_GetTicks() - page_mark.t0) / config.autopage_mark_blink) % 2 == 0;
 }
 
-// a triangle 9 pixels wide and 8 high, pointing down
-static void page_mark_draw(void)
+// a triangle 9 pixels wide and 8 high, pointing down; drawn by the engine's
+// layer (gfx_layer.c), unless the game has hidden its text window
+void gfx_page_mark_draw(bool allowed)
 {
 	static const int row_w[] = { 9, 7, 7, 5, 5, 3, 3, 1 };
+	if (!page_mark.drawn || !allowed)
+		return;
 	SDL_Color c = page_mark.color;
 	SDL_CALL(SDL_SetRenderDrawColor, gfx.renderer, c.r, c.g, c.b, SDL_ALPHA_OPAQUE);
 	for (int row = 0; row < 8; row++) {
@@ -476,13 +478,9 @@ void gfx_update(void)
 	}
 	SDL_CALL(SDL_RenderClear, gfx.renderer);
 	SDL_CALL(SDL_RenderCopy, gfx.renderer, gfx.texture, NULL, NULL);
-	// the game's changes; with the text window hidden, no mark on it
-	bool window_hidden = game->draw_overlay && game->draw_overlay(backlog_view_is_open());
-	if (mark && !window_hidden)
-		page_mark_draw();
+	// what the engine draws over the game picture
 	page_mark.drawn = mark;
-	automode_draw();
-	backlog_view_draw();
+	gfx_layer_draw();
 	SDL_RenderPresent(gfx.renderer);
 	gfx_clean(gfx.screen);
 }

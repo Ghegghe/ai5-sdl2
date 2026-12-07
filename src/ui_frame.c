@@ -34,6 +34,7 @@
 
 #include "asset.h"
 #include "game.h"
+#include "gfx_layer.h"
 #include "gfx_private.h"
 #include "ui_frame.h"
 
@@ -141,9 +142,9 @@ SDL_Surface *ui_frame_make(int w, int h, bool fill)
 {
 	if (!ui_frame_available())
 		return NULL;
-	SDL_Surface *s;
-	SDL_CTOR(SDL_CreateRGBSurfaceWithFormat, s, 0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
-	SDL_CALL(SDL_FillRect, s, NULL, 0);
+	// a picture of the engine's layer: the pixels of the box are either
+	// transparent or opaque, so they are already premultiplied
+	SDL_Surface *s = gfx_layer_surface(w, h);
 	// copy the pixels as they are, alpha included
 	SDL_CALL(SDL_SetSurfaceBlendMode, piece, SDL_BLENDMODE_NONE);
 
