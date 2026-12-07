@@ -112,6 +112,8 @@ struct config {
 	char *yume_path;
 	bool word_wrap;
 	bool autopage;
+	bool autopage_mark;
+	unsigned autopage_mark_blink;
 	int window_w, window_h;
 	int font_face;
 	double transition_speed;

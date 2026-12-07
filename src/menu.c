@@ -17,7 +17,9 @@
 #include <string.h>
 
 #include "nulib.h"
+#include "ai5/mes.h"
 
+#include "game.h"
 #include "input.h"
 #include "memory.h"
 #include "menu.h"
@@ -120,6 +122,57 @@ void menu_exec(void)
 		}
 	}
 	menu_initialized = false;
+}
+
+/*
+ * Width of the widest entry of the menu being run, in half-width cells: a zenkaku
+ * character counts 2, a hankaku one 1. Reads the text statements at the start of
+ * each entry body as the VM would run them (with or without the text prefix), and
+ * stops at the first statement that is not text. For scripts that size their menu window to its entries (fan
+ * translations, where the entries are longer than the window the original drew).
+ */
+unsigned menu_max_entry_width(void)
+{
+	const uint8_t *mem_end = memory_raw + sizeof(struct memory);
+	const uint8_t zen_op = mes_code_tables.stmt_op_to_int[MES_STMT_ZENKAKU];
+	const uint8_t han_op = mes_code_tables.stmt_op_to_int[MES_STMT_HANKAKU];
+	unsigned max_w = 0;
+	unsigned n = count_entries();
+	for (unsigned i = 0; i < n; i++) {
+		uint32_t addr = memory.menu_entry_addresses[i];
+		if (addr >= sizeof(struct memory))
+			continue;
+		const uint8_t *p = memory_raw + addr;
+		const uint8_t *end = min(mem_end, p + 1024);
+		unsigned w = 0;
+		while (p < end) {
+			uint8_t op = *p;
+			bool han;
+			if (op == game->vm.end_code)
+				break;
+			// text statement with its prefix, or unprefixed text
+			if (op == zen_op || op == han_op) {
+				han = op == han_op;
+				p++;
+			} else if (game->stmt_op[op]) {
+				break;
+			} else {
+				han = mes_char_is_hankaku(op);
+			}
+			if (han) {
+				for (; p < end && *p && mes_char_is_hankaku(*p); p++)
+					w++;
+			} else {
+				for (; p + 1 < end && *p && mes_char_is_zenkaku(*p); p += 2)
+					w += 2;
+			}
+			// string terminator
+			if (p < end && *p == 0)
+				p++;
+		}
+		max_w = max(max_w, w);
+	}
+	return max_w;
 }
 
 /* Common code pattern ("selected" = var16[18]):

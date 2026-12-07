@@ -385,9 +385,69 @@ void gfx_init(const char *name)
 	atexit(gfx_fini);
 }
 
+/*
+ * The "continues" mark of AUTOPAGEMARK: a small triangle pointing down, blinking
+ * while the game waits for the click of a page added by AUTOPAGE. It is drawn over
+ * the game picture when it goes to the window, never on the game's surfaces, so
+ * there is nothing to put back when it goes away.
+ */
+static struct {
+	bool on;
+	bool drawn;
+	int x, y;
+	SDL_Color color;
+	uint32_t t0;
+} page_mark;
+
+// show the mark with its top left corner at (x,y), in game pixels
+void gfx_page_mark_show(int x, int y)
+{
+	page_mark.on = true;
+	page_mark.drawn = false;
+	page_mark.x = x;
+	page_mark.y = y;
+	page_mark.color = gfx.text.fg_color;
+	if (game->bpp == 8)
+		page_mark.color = gfx_get_surface(gfx.screen)->format->palette->colors[gfx.text.fg & 0xff];
+	page_mark.t0 = SDL_GetTicks();
+	gfx_screen_dirty();
+}
+
+void gfx_page_mark_hide(void)
+{
+	if (!page_mark.on)
+		return;
+	page_mark.on = false;
+	gfx_screen_dirty();
+}
+
+// AUTOPAGEMARKBLINK: half period of the blinking in ms; 0 = no blinking
+static bool page_mark_visible(void)
+{
+	if (!page_mark.on || !config.autopage_mark_blink)
+		return page_mark.on;
+	return ((SDL_GetTicks() - page_mark.t0) / config.autopage_mark_blink) % 2 == 0;
+}
+
+// a triangle 9 pixels wide and 8 high, pointing down
+static void page_mark_draw(void)
+{
+	static const int row_w[] = { 9, 7, 7, 5, 5, 3, 3, 1 };
+	SDL_Color c = page_mark.color;
+	SDL_CALL(SDL_SetRenderDrawColor, gfx.renderer, c.r, c.g, c.b, SDL_ALPHA_OPAQUE);
+	for (int row = 0; row < 8; row++) {
+		SDL_Rect r = { page_mark.x + (9 - row_w[row]) / 2, page_mark.y + row, row_w[row], 1 };
+		SDL_CALL(SDL_RenderFillRect, gfx.renderer, &r);
+	}
+	SDL_CALL(SDL_SetRenderDrawColor, gfx.renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
+}
+
 void gfx_update(void)
 {
 	struct gfx_surface *screen = &gfx.surface[gfx.screen];
+	bool mark = page_mark_visible();
+	if (mark != page_mark.drawn)
+		gfx_screen_dirty();
 	if (gfx.hidden || !screen->dirty)
 		return;
 	SDL_Rect dst_r = screen->damaged;
@@ -414,6 +474,9 @@ void gfx_update(void)
 	}
 	SDL_CALL(SDL_RenderClear, gfx.renderer);
 	SDL_CALL(SDL_RenderCopy, gfx.renderer, gfx.texture, NULL, NULL);
+	if (mark)
+		page_mark_draw();
+	page_mark.drawn = mark;
 	SDL_RenderPresent(gfx.renderer);
 	gfx_clean(gfx.screen);
 }

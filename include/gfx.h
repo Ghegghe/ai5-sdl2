@@ -97,6 +97,8 @@ void gfx_save_rect(int x, int y, int w, int h, unsigned i);
 bool gfx_rect_saved(int x, int y, int w, int h, unsigned i);
 void gfx_restore_rect(void);
 bool gfx_text_visible(unsigned i);
+void gfx_page_mark_show(int x, int y);
+void gfx_page_mark_hide(void);
 void gfx_swap_colors(int x, int y, int w, int h, unsigned i, uint32_t c1, uint32_t c2);
 void gfx_blend_fill(int x, int y, int w, int h, unsigned i, uint32_t c, uint8_t rate);
 void gfx_draw_cg(unsigned i, struct cg *cg);

@@ -504,6 +504,14 @@ bool han_line_breaks = false;
  *                wait for a click (as System.wait() does), put the box back as it
  *                was when the page started, and go on at the top. Only when the
  *                text is drawn on the visible screen.
+ *   AUTOPAGEMARK=1  while waiting for the click of a page added by AUTOPAGE, show a
+ *                blinking triangle at the end of the last line, as high as the
+ *                small letters, so the reader knows the line goes on.
+ *   AUTOPAGEMARKBLINK=600  how long the mark stays on, then off, in ms (0: no
+ *                blinking). On the last line of the box, when more text of
+ *                the same string follows, the last 16 pixels are kept free for a
+ *                space and the mark: a line that fits exactly changes nothing, a
+ *                line one character too long sends its last word to the next page.
  */
 
 // was the last character drawn a space? (a word can continue in the next statement)
@@ -523,12 +531,59 @@ static unsigned word_width(const char *text, uint16_t char_space, unsigned mult)
 	return w;
 }
 
+// AUTOPAGEMARK: the columns kept free at the end of the last line of a page that
+// goes on (16 pixels: a space and the mark)
+static unsigned mark_reserve(unsigned mult)
+{
+	return config.autopage_mark ? (16 + mult - 1) / mult : 0;
+}
+
+// is there more text after the word at `text`, in this string?
+static bool text_after_word(const char *text)
+{
+	while (*text == ' ')
+		text++;
+	while (*text && *text != ' ')
+		text += SJIS_2BYTE(*text) && text[1] ? 2 : 1;
+	while (*text == ' ')
+		text++;
+	return *text;
+}
+
 // the text box in pixels, for gfx_save_rect / gfx_restore_rect
 #define TEXT_BOX(mult) \
 	mem_get_sysvar16(mes_sysvar16_text_start_x) * (mult), \
 	mem_get_sysvar16(mes_sysvar16_text_start_y), \
 	(mem_get_sysvar16(mes_sysvar16_text_end_x) - mem_get_sysvar16(mes_sysvar16_text_start_x) + 1) * (mult), \
 	mem_get_sysvar16(mes_sysvar16_text_end_y) - mem_get_sysvar16(mes_sysvar16_text_start_y) + 1
+
+// would AUTOPAGE add a page when the text leaves the box?
+static bool autopage_ready(uint16_t surface, unsigned mult)
+{
+	return config.autopage && gfx_text_visible(surface)
+		&& gfx_rect_saved(TEXT_BOX(mult), surface);
+}
+
+// is line y the last one that fits in the box?
+static bool on_last_line(uint16_t y)
+{
+	return y + mem_get_sysvar16(mes_sysvar16_line_space) + mem_get_sysvar16(mes_sysvar16_char_space)
+		> mem_get_sysvar16(mes_sysvar16_text_end_y) + 1;
+}
+
+/*
+ * Where the line at y ends for the text at `text`: the end of the box, or, with
+ * AUTOPAGEMARK, on the last line of a page that goes on, before the columns kept for
+ * the mark.
+ */
+static uint16_t line_end(uint16_t y, const char *text, uint16_t surface, unsigned mult)
+{
+	const uint16_t end_x = mem_get_sysvar16(mes_sysvar16_text_end_x);
+	const unsigned reserve = mark_reserve(mult);
+	if (reserve && on_last_line(y) && text_after_word(text) && autopage_ready(surface, mult))
+		return end_x - reserve;
+	return end_x;
+}
 
 /*
  * Go to the next line, or to a new page if the line would end below the box.
@@ -539,14 +594,26 @@ static bool text_newline(uint16_t *x, uint16_t *y, uint16_t surface, unsigned mu
 	const uint16_t start_y = mem_get_sysvar16(mes_sysvar16_text_start_y);
 	const uint16_t end_y = mem_get_sysvar16(mes_sysvar16_text_end_y);
 	const uint16_t glyph_h = mem_get_sysvar16(mes_sysvar16_char_space);
+	const uint16_t line_x = *x, line_y = *y;
 	*x = mem_get_sysvar16(mes_sysvar16_text_start_x);
 	*y += mem_get_sysvar16(mes_sysvar16_line_space);
-	if (!config.autopage || *y + glyph_h <= end_y + 1 || !gfx_text_visible(surface)
-			|| !gfx_rect_saved(TEXT_BOX(mult), surface))
+	if (*y + glyph_h <= end_y + 1 || !autopage_ready(surface, mult))
 		return false;
 
+	// the "continues" mark: at the end of the last line, in the columns kept free for
+	// it (a space, then the mark); if the line was filled anyway (the text went on in
+	// another statement), in the bottom right corner below it
+	if (config.autopage_mark) {
+		const uint16_t end_x = mem_get_sysvar16(mes_sysvar16_text_end_x);
+		const unsigned reserve = mark_reserve(mult);
+		if (line_x + reserve <= end_x)
+			gfx_page_mark_show((end_x - reserve) * mult + 9, line_y + glyph_h - 9);
+		else
+			gfx_page_mark_show(end_x * mult - 4, end_y);
+	}
 	struct param_list no_params = { .nr_params = 0 };
 	sys_wait(&no_params);
+	gfx_page_mark_hide();
 	gfx_restore_rect();
 	*y = start_y;
 	return true;
@@ -557,7 +624,6 @@ void vm_draw_text(const char *text, unsigned mult)
 	const uint16_t surface = mem_get_sysvar16(mes_sysvar16_dst_surface);
 	const uint16_t start_x = mem_get_sysvar16(mes_sysvar16_text_start_x);
 	const uint16_t start_y = mem_get_sysvar16(mes_sysvar16_text_start_y);
-	const uint16_t end_x = mem_get_sysvar16(mes_sysvar16_text_end_x);
 	const uint16_t char_space = mem_get_sysvar16(mes_sysvar16_char_space);
 	const uint16_t line_space = mem_get_sysvar16(mes_sysvar16_line_space);
 	uint16_t x = mem_get_sysvar16(mes_sysvar16_text_cursor_x);
@@ -579,13 +645,13 @@ void vm_draw_text(const char *text, unsigned mult)
 
 		// word wrap: a word that does not fit in the rest of the line starts a new one
 		if (config.word_wrap && *text != ' ' && text_after_space && x != start_x
-				&& x + word_width(text, char_space, mult) > end_x) {
+				&& x + word_width(text, char_space, mult) > line_end(y, text, surface, mult)) {
 			paged = text_newline(&x, &y, surface, mult);
 			wrapped = true;
 		}
 
 		uint16_t this_x = x;
-		if (x + (han_line_breaks ? this_char_space : char_space) > end_x) {
+		if (x + (han_line_breaks ? this_char_space : char_space) > line_end(y, text, surface, mult)) {
 			paged = text_newline(&x, &y, surface, mult);
 			wrapped = config.word_wrap;
 		}
@@ -598,7 +664,7 @@ void vm_draw_text(const char *text, unsigned mult)
 		wrapped = false;
 
 		// opener at end of line: drop to next line
-		if (x + this_char_space * 2 > end_x && char_is_opener(text))
+		if (x + this_char_space * 2 > line_end(y, text, surface, mult) && char_is_opener(text))
 			paged = text_newline(&x, &y, surface, mult);
 
 		// closer at start of line: go to last column of previous line

@@ -20,5 +20,6 @@
 void menu_define(unsigned menu_no, bool empty);
 void menu_exec(void);
 void menu_get_no(unsigned index);
+unsigned menu_max_entry_width(void);
 
 #endif // AI5_MENU_H

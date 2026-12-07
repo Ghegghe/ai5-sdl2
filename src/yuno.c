@@ -34,6 +34,7 @@
 #include "game.h"
 #include "gfx_private.h"
 #include "input.h"
+#include "menu.h"
 #include "savedata.h"
 #include "sys.h"
 #include "vm_private.h"
@@ -664,6 +665,16 @@ static void util_se_is_playing(struct param_list *params)
 	mem_set_var16(18, audio_is_playing(AUDIO_CH_SE(0)));
 }
 
+/*
+ * Util.function[250](): not in AI5WIN.EXE. Puts the width of the widest entry of the
+ * menu being run (half-width cells, menu_max_entry_width) in var32[18], for the fan
+ * translation scripts that size the menu window to its entries.
+ */
+static void util_menu_width(struct param_list *params)
+{
+	mem_set_var32(18, menu_max_entry_width());
+}
+
 static void util_get_ticks(struct param_list *params)
 {
 	mem_set_var32(16, vm_get_ticks());
@@ -1097,6 +1108,7 @@ struct game game_yuno = {
 		[212] = util_wait_until2,
 		[213] = util_warn_unimplemented,
 		[214] = util_bgm_is_fading,
+		[250] = util_menu_width,
 	},
 	.flags = {
 		[FLAG_REFLECTOR]    = 0x0002,

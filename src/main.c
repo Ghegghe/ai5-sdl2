@@ -54,6 +54,7 @@ struct config config = {
 	.font_face = -1,
 	.transition_speed = 1.0,
 	.msg_skip_delay = DEFAULT_MSG_SKIP_DELAY,
+	.autopage_mark_blink = 600,
 	.volume.music = -1,
 	.volume.se = -1,
 	.volume.effect = -1,
@@ -224,6 +225,10 @@ static int cfg_handler(void *user, const char *section, const char *name, const 
 		config->word_wrap = !!atoi(value);
 	} else if (MATCH("AI5SDL2", "AUTOPAGE")) {
 		config->autopage = !!atoi(value);
+	} else if (MATCH("AI5SDL2", "AUTOPAGEMARK")) {
+		config->autopage_mark = !!atoi(value);
+	} else if (MATCH("AI5SDL2", "AUTOPAGEMARKBLINK")) {
+		config->autopage_mark_blink = clamp(0, 5000, atoi(value));
 	} else if (MATCH("AI5SDL2", "WINDOWSIZE")) {
 		int w, h;
 		if (sscanf(value, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
