@@ -22,6 +22,7 @@
 #include "nulib/file.h"
 #include "nulib/little_endian.h"
 
+#include "backlog.h"
 #include "game.h"
 #include "memory.h"
 #include "savedata.h"
@@ -94,6 +95,7 @@ void savedata_write(const char *save_name, const uint8_t *buf, uint32_t off, siz
 void savedata_resume_load(const char *save_name)
 {
 	savedata_read(save_name, memory_raw, 0, game->mem16_size);
+	backlog_native_clear();
 	game->mem_restore();
 	vm_load_mes(mem_mes_name());
 	vm_flag_on(FLAG_RETURN);

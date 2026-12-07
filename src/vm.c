@@ -32,6 +32,7 @@
 #include "anim.h"
 #include "asset.h"
 #include "audio.h"
+#include "automode.h"
 #include "backlog.h"
 #include "char.h"
 #include "debug.h"
@@ -76,6 +77,8 @@ void _vm_error(const char *file, const char *func, int line, const char *fmt, ..
 		dbg_repl();
 	sys_exit(1);
 }
+
+uint32_t vm_engine_flags = 0;
 
 void vm_init(void)
 {
@@ -612,7 +615,10 @@ static bool text_newline(uint16_t *x, uint16_t *y, uint16_t surface, unsigned mu
 			gfx_page_mark_show(end_x * mult - 4, end_y);
 	}
 	struct param_list no_params = { .nr_params = 0 };
+	// an extra page is part of the same line of dialogue: not a new backlog entry
+	backlog_native_hold(true);
 	sys_wait(&no_params);
+	backlog_native_hold(false);
 	gfx_page_mark_hide();
 	gfx_restore_rect();
 	*y = start_y;
@@ -680,6 +686,7 @@ void vm_draw_text(const char *text, unsigned mult)
 		text_after_space = *text == ' ';
 		text = sjis_char2unicode(text, &ch);
 		gfx_text_draw_glyph(x * mult, y, surface, ch);
+		automode_char();
 		x += this_char_space;
 	}
 	mem_set_sysvar16(mes_sysvar16_text_cursor_x, x);
@@ -769,7 +776,8 @@ void vm_stmt_str_no_log(void)
  */
 void vm_stmt_txt_new_log(void)
 {
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT)) {
+	backlog_native_text();
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted()) {
 		backlog_prepare();
 		vm_flag_on(FLAG_LOG);
 		backlog_push_byte(mes_code_tables.stmt_op_to_int[MES_STMT_ZENKAKU]);
@@ -777,7 +785,7 @@ void vm_stmt_txt_new_log(void)
 
 	vm_stmt_txt_no_log();
 
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT))
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted())
 		vm_flag_off(FLAG_LOG);
 }
 
@@ -804,7 +812,8 @@ void vm_stmt_txt_old_log(void)
  */
 void vm_stmt_str_new_log(void)
 {
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT)) {
+	backlog_native_text();
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted()) {
 		backlog_prepare();
 		vm_flag_on(FLAG_LOG);
 		backlog_push_byte(mes_code_tables.stmt_op_to_int[MES_STMT_HANKAKU]);
@@ -812,7 +821,7 @@ void vm_stmt_str_new_log(void)
 
 	vm_stmt_str_no_log();
 
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT))
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted())
 		vm_flag_off(FLAG_LOG);
 }
 
@@ -837,14 +846,15 @@ void vm_stmt_str_old_log(void)
  */
 void vm_unprefixed_txt_new_log(void)
 {
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT)) {
+	backlog_native_text();
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted()) {
 		backlog_prepare();
 		vm_flag_on(FLAG_LOG);
 	}
 
 	vm_stmt_txt_no_log();
 
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT))
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted())
 		vm_flag_off(FLAG_LOG);
 }
 
@@ -853,14 +863,15 @@ void vm_unprefixed_txt_new_log(void)
  */
 void vm_unprefixed_str_new_log(void)
 {
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT)) {
+	backlog_native_text();
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted()) {
 		backlog_prepare();
 		vm_flag_on(FLAG_LOG);
 	}
 
 	vm_stmt_str_no_log();
 
-	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT))
+	if (vm_flag_is_on(FLAG_LOG_ENABLE) && vm_flag_is_on(FLAG_LOG_TEXT) && !backlog_native_muted())
 		vm_flag_off(FLAG_LOG);
 }
 
@@ -1291,6 +1302,7 @@ void vm_stmt_line(void)
 	if (vm_read_byte())
 		return;
 
+	backlog_native_newline();
 	uint16_t start_x = mem_get_sysvar16(mes_sysvar16_text_start_x);
 	uint16_t cur_y = mem_get_sysvar16(mes_sysvar16_text_cursor_y);
 	uint16_t line_space = mem_get_sysvar16(mes_sysvar16_line_space);

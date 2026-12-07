@@ -59,6 +59,16 @@ static bool key_down[INPUT_NR_INPUTS] = {0};
 
 uint32_t cursor_swap_event = 0;
 
+// wheel notches since the last input_wheel_take (up > 0, down < 0)
+static int wheel_notches = 0;
+
+int input_wheel_take(void)
+{
+	int n = wheel_notches;
+	wheel_notches = 0;
+	return n;
+}
+
 static SDL_GameController *controller = NULL;
 
 static SDL_GameController *find_controller(void)
@@ -107,6 +117,8 @@ enum input_event_type parse_input_event_type(const char *str)
 		return INPUT_S;
 	if (!strcasecmp(str, "TAB"))
 		return INPUT_TAB;
+	if (!strcasecmp(str, "A") || !strcasecmp(str, "AUTO"))
+		return INPUT_A;
 	return INPUT_NONE;
 }
 
@@ -177,6 +189,7 @@ static enum input_event_type input_event_from_keycode(SDL_Keycode k)
 	case SDLK_l:         return INPUT_L;
 	case SDLK_s:         return INPUT_S;
 	case SDLK_TAB:       return INPUT_TAB;
+	case SDLK_a:         return INPUT_A;
 	default:             return INPUT_NONE;
 	}
 }
@@ -361,6 +374,7 @@ void handle_events(void)
 		case SDL_MOUSEWHEEL:
 			if (e.wheel.windowID != gfx.window_id)
 				break;
+			wheel_notches += e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
 			if (e.wheel.y > 0)
 				cursor_set_direction(CURSOR_DIR_UP);
 			else if (e.wheel.y < 0)

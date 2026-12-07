@@ -24,6 +24,9 @@
 
 #include "anim.h"
 #include "asset.h"
+#include "automode.h"
+#include "backlog.h"
+#include "click_wait.h"
 #include "audio.h"
 #include "cursor.h"
 #include "debug.h"
@@ -383,15 +386,33 @@ void sys_wait(struct param_list *params)
 {
 	texthook_commit();
 	if (params->nr_params == 0 || vm_expr_param(params, 0) == 0) {
+		backlog_native_commit();
+		// the click the engine gave to an empty menu (auto mode, space)
+		if (automode_take_skip()) {
+			automode_wait_end();
+			return;
+		}
+		struct click_wait w;
+		click_wait_start(&w);
 		while (true) {
-			if (input_down(INPUT_CTRL)) {
+			enum input_event_type key;
+			switch (click_wait_step(&w, &key)) {
+			case CLICK_WAIT_HANDLED:
+				continue;
+			case CLICK_WAIT_SKIP:
 				vm_peek();
 				vm_delay(config.msg_skip_delay);
+				automode_wait_end();
 				return;
-			}
-			if (input_down(INPUT_ACTIVATE)) {
-				input_wait_until_up(INPUT_ACTIVATE);
+			case CLICK_WAIT_KEY:
+				input_wait_until_up(key);
+				automode_wait_end();
 				return;
+			case CLICK_WAIT_AUTO:
+				automode_wait_end();
+				return;
+			case CLICK_WAIT_NONE:
+				break;
 			}
 			vm_peek();
 			vm_delay(16);

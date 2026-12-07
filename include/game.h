@@ -28,6 +28,7 @@
 struct param_list;
 struct anim_draw_call;
 typedef union SDL_Event SDL_Event;
+struct SDL_Rect;
 
 struct vm_impl {
 	void (*exec)(void);
@@ -89,6 +90,8 @@ enum game_flag {
 };
 #define GAME_NR_FLAGS (FLAG_SAVE_PALETTE+1)
 #define FLAG_ALWAYS_ON 0xffff
+// the flag is kept by the engine (vm_engine_flags), not in the script's flag bits
+#define FLAG_ENGINE 0x10000
 
 struct game {
 	enum ai5_game_id id;
@@ -121,6 +124,16 @@ struct game {
 	void (*draw_text_han)(const char *text);
 	// called after animation draw ops
 	void (*after_anim_draw)(struct anim_draw_call *call);
+	// area of the main picture, in game pixels, covered by the native backlog;
+	// NULL = the whole screen
+	void (*picture_rect)(struct SDL_Rect *r);
+	// the game's own box for the boxes drawn by the engine (backlog, auto mode
+	// mark), e.g. "SWAKU2.GP8"; NULL = a plain dark box
+	const char *ui_frame;
+	// draws the game's own changes over the screen picture (after it, before
+	// the engine's marks); with backlog_open, the backlog is about to be drawn.
+	// Returns true if the text window was hidden (no "continues" mark).
+	bool (*draw_overlay)(bool backlog_open);
 	// VM implementation (vm_ai5 or vm_aiw)
 	struct vm_impl vm;
 	// VM opcode tables

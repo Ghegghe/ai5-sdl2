@@ -37,8 +37,9 @@ enum input_event_type {
 	INPUT_L = 13,
 	INPUT_S = 14,
 	INPUT_TAB = 15,
+	INPUT_A = 16,
 };
-#define INPUT_NR_INPUTS (INPUT_TAB+1)
+#define INPUT_NR_INPUTS (INPUT_A+1)
 
 #define INPUT_LTRIGGER_BUTTON -100
 #define INPUT_RTRIGGER_BUTTON -101
@@ -47,6 +48,7 @@ void input_init(void);
 void handle_events(void);
 void input_key_event(enum input_event_type type, bool down);
 bool input_down(enum input_event_type type);
+int input_wheel_take(void);
 void _input_wait_until_up(enum input_event_type type);
 void input_wait_until_up(enum input_event_type type);
 enum input_event_type parse_input_event_type(const char *str);

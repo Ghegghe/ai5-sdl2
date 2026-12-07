@@ -27,6 +27,8 @@
 
 #include "anim.h"
 #include "asset.h"
+#include "automode.h"
+#include "backlog.h"
 #include "audio.h"
 #include "char.h"
 #include "classics.h"
@@ -130,6 +132,7 @@ static void yuno_savedata_load_jewel_save(const char *save_name)
 	for (int i = 150; i < 2000; i++) {
 		cur_var4[i] = load_var4[i];
 	}
+	backlog_native_clear();
 	game->mem_restore();
 	vm_load_mes(mem_mes_name());
 	vm_flag_on(FLAG_RETURN);
@@ -314,6 +317,144 @@ static void sys_22(struct param_list *params)
 static void yuno_set_screen_surface(struct param_list *params)
 {
 	gfx_set_screen_surface(vm_expr_param(params, 0));
+}
+
+/*
+ * System.Audio: the voices of the voice patch are sound effects named
+ * VOICE_*; the native backlog keeps them with their line.
+ */
+static void yuno_audio(struct param_list *params)
+{
+	if (vm_expr_param(params, 0) == 3) {
+		const char *name = vm_string_param(params, 1);
+		if (!strncasecmp(name, "VOICE", 5)) {
+			backlog_native_voice(name);
+			classics_audio(params);
+			// the auto mode waits for its end
+			automode_voice(AUDIO_CH_SE(0));
+			return;
+		}
+	}
+	classics_audio(params);
+}
+
+/*
+ * Area of the main picture (native backlog): 512x288 at 64,0, or the whole
+ * screen while a full screen CG is shown (var4[19] = 1, from call(61) to
+ * call(62)).
+ */
+static void yuno_picture_rect(SDL_Rect *r)
+{
+	if (mem_get_var4(19) == 1)
+		*r = (SDL_Rect) { 0, 0, 640, 400 };
+	else
+		*r = (SDL_Rect) { 64, 0, 512, 288 };
+}
+
+/*
+ * The small text window of the full screen pages (call(61) to call(62)).
+ *
+ * call(61) loads ICLS.GP8 and keeps two copies in surface 3: at (0,0) the
+ * picture under the window, at (0,100) the window drawn over it (position and
+ * size in System.var16[131..134]). The text is written in surface 3 and
+ * call(60) puts window and text on the screen; the right click swaps the
+ * window with the picture. (var16[8], 1 while it is hidden, is not reliable:
+ * before the first call(60) it holds what other code left there.)
+ *
+ * The inside of ICLS is a checker of black and transparent pixels: over a big
+ * picture it hides the letters. Only on the screen (the game's surfaces are
+ * not touched):
+ *   - with the backlog open, the window is hidden: the picture under it is
+ *     drawn in its place;
+ *   - with TEXTWINDOWDIM=n, the inside becomes the picture darkened by n% (the
+ *     letters are the pixels that differ from the empty window).
+ * If the screen does not show the window as call(61) left it (another picture,
+ * the window hidden), nothing is drawn.
+ */
+#define ICLS_INSET 8 // the border of ICLS, around its checkered inside
+
+static bool yuno_draw_overlay(bool backlog_open)
+{
+	static SDL_Texture *t = NULL;
+	static int t_w = 0, t_h = 0;
+	static uint32_t *px = NULL;
+
+	if (mem_get_var4(19) != 1)
+		return false;
+	if (!backlog_open && !config.text_window_dim)
+		return false;
+	// x and widths in units of 8 pixels, as in System.Image.copy
+	const int wx = mem_get_sysvar16(131) * 8, wy = mem_get_sysvar16(132);
+	const int w = mem_get_sysvar16(133) * 8, h = mem_get_sysvar16(134);
+	SDL_Surface *scr = gfx_get_surface(gfx.screen);
+	SDL_Surface *s3 = gfx_get_surface(3);
+	if (w <= ICLS_INSET * 2 || h <= ICLS_INSET * 2 || wx + w > scr->w || wy + h > scr->h
+			|| w > s3->w || 100 + h > s3->h || scr->format->BitsPerPixel != 8
+			|| s3->format->BitsPerPixel != 8)
+		return false;
+
+	// the border must be the one of the empty window, as call(61) left it
+	unsigned border = 0, differ = 0;
+	for (int y = 0; y < h; y++) {
+		const uint8_t *sp = (uint8_t*)scr->pixels + (wy + y) * scr->pitch + wx;
+		const uint8_t *wp = (uint8_t*)s3->pixels + (100 + y) * s3->pitch;
+		for (int x = 0; x < w; x++) {
+			if (x >= ICLS_INSET && x < w - ICLS_INSET && y >= ICLS_INSET && y < h - ICLS_INSET)
+				continue;
+			border++;
+			if (sp[x] != wp[x])
+				differ++;
+		}
+	}
+	if (differ * 50 > border)
+		return false;
+
+	if (!t || t_w != w || t_h != h) {
+		if (t)
+			SDL_DestroyTexture(t);
+		free(px);
+		SDL_CTOR(SDL_CreateTexture, t, gfx.renderer, SDL_PIXELFORMAT_ARGB8888,
+				SDL_TEXTUREACCESS_STREAMING, w, h);
+		SDL_CALL(SDL_SetTextureBlendMode, t, SDL_BLENDMODE_BLEND);
+		px = xmalloc(w * h * sizeof(uint32_t));
+		t_w = w;
+		t_h = h;
+	}
+
+	const SDL_Color *pal = scr->format->palette->colors;
+	const unsigned keep = 100 - config.text_window_dim; // of the picture, in %
+	for (int y = 0; y < h; y++) {
+		const uint8_t *sp = (uint8_t*)scr->pixels + (wy + y) * scr->pitch + wx;
+		const uint8_t *cp = (uint8_t*)s3->pixels + y * s3->pitch;
+		const uint8_t *wp = (uint8_t*)s3->pixels + (100 + y) * s3->pitch;
+		uint32_t *dst = px + y * w;
+		for (int x = 0; x < w; x++) {
+			SDL_Color c;
+			if (backlog_open) {
+				// the picture under the window
+				c = pal[cp[x]];
+			} else if (x < ICLS_INSET || x >= w - ICLS_INSET || y < ICLS_INSET
+					|| y >= h - ICLS_INSET) {
+				// the border, as it is
+				dst[x] = 0;
+				continue;
+			} else if (sp[x] != wp[x]) {
+				// a letter
+				c = pal[sp[x]];
+			} else {
+				// the inside: the picture, darkened
+				c = pal[cp[x]];
+				c.r = c.r * keep / 100;
+				c.g = c.g * keep / 100;
+				c.b = c.b * keep / 100;
+			}
+			dst[x] = (0xffu << 24) | (c.r << 16) | (c.g << 8) | c.b;
+		}
+	}
+	SDL_CALL(SDL_UpdateTexture, t, NULL, px, w * sizeof(uint32_t));
+	SDL_Rect r = { wx, wy, w, h };
+	SDL_CALL(SDL_RenderCopy, gfx.renderer, t, NULL, &r);
+	return backlog_open;
 }
 
 static void util_blink_fade(struct param_list *params)
@@ -1047,6 +1188,9 @@ struct game game_yuno = {
 	.mem_restore = yuno_mem_restore,
 	.draw_text_zen = yuno_draw_text,
 	.draw_text_han = yuno_draw_text,
+	.picture_rect = yuno_picture_rect,
+	.ui_frame = "SWAKU2.GP8",
+	.draw_overlay = yuno_draw_overlay,
 	.vm = VM_AI5,
 	.expr_op = { CLASSICS_EXPR_OP },
 	.stmt_op = {
@@ -1061,7 +1205,7 @@ struct game game_yuno = {
 		[2] = classics_cursor,
 		[3] = yuno_anim,
 		[4] = yuno_savedata,
-		[5] = classics_audio,
+		[5] = yuno_audio,
 		[6] = NULL,
 		[7] = sys_file,
 		[8] = yuno_load_image,
@@ -1115,6 +1259,8 @@ struct game game_yuno = {
 		[FLAG_ANIM_ENABLE]  = 0x0004,
 		[FLAG_MENU_RETURN]  = 0x0008,
 		[FLAG_RETURN]       = 0x0010,
+		[FLAG_LOG_ENABLE]   = FLAG_ENGINE,
+		[FLAG_LOG_TEXT]     = FLAG_ENGINE,
 		[FLAG_LOG]          = 0x0080,
 		[FLAG_VOICE_ENABLE] = 0x0100,
 		[FLAG_AUDIO_ENABLE] = FLAG_ALWAYS_ON,

@@ -26,6 +26,8 @@
 #include "ai5/cg.h"
 
 #include "ai5.h"
+#include "automode.h"
+#include "backlog.h"
 #include "game.h"
 #include "gfx_private.h"
 #include "vm.h"
@@ -474,9 +476,13 @@ void gfx_update(void)
 	}
 	SDL_CALL(SDL_RenderClear, gfx.renderer);
 	SDL_CALL(SDL_RenderCopy, gfx.renderer, gfx.texture, NULL, NULL);
-	if (mark)
+	// the game's changes; with the text window hidden, no mark on it
+	bool window_hidden = game->draw_overlay && game->draw_overlay(backlog_view_is_open());
+	if (mark && !window_hidden)
 		page_mark_draw();
 	page_mark.drawn = mark;
+	automode_draw();
+	backlog_view_draw();
 	SDL_RenderPresent(gfx.renderer);
 	gfx_clean(gfx.screen);
 }

@@ -114,6 +114,13 @@ struct config {
 	bool autopage;
 	bool autopage_mark;
 	unsigned autopage_mark_blink;
+	bool backlog;
+	unsigned backlog_size;
+	bool space_advance;
+	bool automode;
+	unsigned automode_delay;
+	unsigned automode_wait;
+	unsigned text_window_dim;
 	int window_w, window_h;
 	int font_face;
 	double transition_speed;

@@ -17,6 +17,8 @@
 // NOTE: This file is included by the actual audio implementation file
 //       (audio.c, audio_sdl_mixer.c).
 
+#include "automode.h"
+
 #if 0
 #define AUDIO_LOG(...) NOTICE(__VA_ARGS__)
 #else
@@ -100,6 +102,7 @@ void audio_se_play(const char *name, unsigned ch)
 	}
 	audio_play(AUDIO_CH_SE(ch), file, false);
 	archive_data_release(file);
+	automode_sound(AUDIO_CH_SE(ch));
 }
 
 void audio_sysse_play(const char *name, unsigned ch)
@@ -130,6 +133,7 @@ void audio_voice_play(const char *name, unsigned ch)
 	}
 	audio_play(AUDIO_CH_VOICE(ch), file, false);
 	archive_data_release(file);
+	automode_voice(AUDIO_CH_VOICE(ch));
 }
 
 void audio_voice_stop(unsigned ch)

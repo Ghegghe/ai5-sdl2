@@ -31,6 +31,7 @@
 #include "nulib/utfsjis.h"
 
 #include "asset.h"
+#include "backlog.h"
 #include "audio.h"
 #include "charmap.h"
 #include "cursor.h"
@@ -55,6 +56,9 @@ struct config config = {
 	.transition_speed = 1.0,
 	.msg_skip_delay = DEFAULT_MSG_SKIP_DELAY,
 	.autopage_mark_blink = 600,
+	.backlog_size = 100,
+	.automode_delay = 40,
+	.automode_wait = 1000,
 	.volume.music = -1,
 	.volume.se = -1,
 	.volume.effect = -1,
@@ -229,6 +233,20 @@ static int cfg_handler(void *user, const char *section, const char *name, const 
 		config->autopage_mark = !!atoi(value);
 	} else if (MATCH("AI5SDL2", "AUTOPAGEMARKBLINK")) {
 		config->autopage_mark_blink = clamp(0, 5000, atoi(value));
+	} else if (MATCH("AI5SDL2", "BACKLOG")) {
+		config->backlog = !!atoi(value);
+	} else if (MATCH("AI5SDL2", "BACKLOGSIZE")) {
+		config->backlog_size = clamp(1, 1000, atoi(value));
+	} else if (MATCH("AI5SDL2", "SPACEADVANCE")) {
+		config->space_advance = !!atoi(value);
+	} else if (MATCH("AI5SDL2", "AUTOMODE")) {
+		config->automode = !!atoi(value);
+	} else if (MATCH("AI5SDL2", "AUTOMODEDELAY")) {
+		config->automode_delay = clamp(0, 1000, atoi(value));
+	} else if (MATCH("AI5SDL2", "AUTOMODEWAIT")) {
+		config->automode_wait = clamp(0, 10000, atoi(value));
+	} else if (MATCH("AI5SDL2", "TEXTWINDOWDIM")) {
+		config->text_window_dim = clamp(0, 100, atoi(value));
 	} else if (MATCH("AI5SDL2", "WINDOWSIZE")) {
 		int w, h;
 		if (sscanf(value, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
@@ -730,6 +748,8 @@ int main(int argc, char *argv[])
 	gfx_set_icon();
 	audio_init();
 	vm_init();
+	if (config.backlog)
+		backlog_native_init(config.backlog_size);
 
 	if (game->init)
 		game->init();

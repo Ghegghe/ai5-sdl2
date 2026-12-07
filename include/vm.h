@@ -224,10 +224,15 @@ void vm_stmt_line_old_log(void);
 void vm_delay(int ms);
 uint32_t vm_get_ticks(void);
 
+// virtual flags mapped to FLAG_ENGINE, one bit per enum game_flag
+extern uint32_t vm_engine_flags;
+
 attr_warn_unused_result static inline bool vm_flag_is_on(enum game_flag flag)
 {
 	if (game->flags[flag] == FLAG_ALWAYS_ON)
 		return true;
+	if (game->flags[flag] == FLAG_ENGINE)
+		return vm_engine_flags & (1u << flag);
 	return (mem_get_sysvar16(mes_sysvar16_flags) & game->flags[flag]);
 }
 
@@ -235,11 +240,19 @@ static inline void vm_flag_on(enum game_flag flag)
 {
 	if (game->flags[flag] == FLAG_ALWAYS_ON)
 		return;
+	if (game->flags[flag] == FLAG_ENGINE) {
+		vm_engine_flags |= 1u << flag;
+		return;
+	}
 	mem_set_sysvar16(mes_sysvar16_flags, mem_get_sysvar16(mes_sysvar16_flags) | game->flags[flag]);
 }
 
 static inline void vm_flag_off(enum game_flag flag)
 {
+	if (game->flags[flag] == FLAG_ENGINE) {
+		vm_engine_flags &= ~(1u << flag);
+		return;
+	}
 	mem_set_sysvar16(mes_sysvar16_flags, mem_get_sysvar16(mes_sysvar16_flags) & ~(game->flags[flag]));
 }
 

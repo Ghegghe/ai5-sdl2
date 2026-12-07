@@ -22,6 +22,7 @@
 
 #include "ai5.h"
 #include "game.h"
+#include "backlog.h"
 #include "charmap.h"
 #include "gfx_private.h"
 #include "gfx.h"
@@ -205,6 +206,8 @@ void gfx_text_set_colors(uint32_t bg, uint32_t fg)
 		gfx.text.bg_color = gfx_decode_bgr(bg);
 		gfx.text.fg_color = gfx_decode_bgr(fg);
 	}
+	// a color change inside a line goes in the native backlog
+	backlog_native_color();
 }
 
 void gfx_text_get_colors(uint32_t *bg, uint32_t *fg)
@@ -418,7 +421,7 @@ static void open_font(struct font_spec *spec, int size, TTF_Font **out, TTF_Font
 	TTF_SetFontOutline(*outline_out, 1);
 }
 
-void gfx_text_set_size(int size, int weight)
+static struct font *font_get(int size)
 {
 	struct font *font = font_lookup(size);
 	if (!font) {
@@ -428,6 +431,12 @@ void gfx_text_set_size(int size, int weight)
 		open_font(&font_spec[type], size, &f, &f_outline);
 		font = font_insert(size, f, f_outline);
 	}
+	return font;
+}
+
+void gfx_text_set_size(int size, int weight)
+{
+	struct font *font = font_get(size);
 	int style = weight ? TTF_STYLE_BOLD : TTF_STYLE_NORMAL;
 	TTF_SetFontStyle(font->id, style);
 	TTF_SetFontStyle(font->id_outline, style);
@@ -450,4 +459,71 @@ unsigned gfx_text_size_char(uint32_t ch)
 	ch = charmap_apply(ch);
 	TTF_GlyphMetrics32(cur_font->id, ch, &minx, &maxx, &miny, &maxy, &advance);
 	return advance;
+}
+
+/*
+ * Text of the engine's own screens (the backlog): the game font at a given size,
+ * regular weight, drawn in any color on a surface with alpha. The text state of
+ * the game (current font, weight, colors) does not change: call begin before and
+ * end after.
+ */
+static struct font *engine_font = NULL;
+static int engine_style_saved = TTF_STYLE_NORMAL;
+
+static int engine_style = TTF_STYLE_NORMAL;
+
+// weight: as the game's font_weight (0 regular, otherwise bold)
+void gfx_text_engine_begin(int size, int weight)
+{
+	engine_font = font_get(size);
+	engine_style = weight ? TTF_STYLE_BOLD : TTF_STYLE_NORMAL;
+	engine_style_saved = TTF_GetFontStyle(engine_font->id);
+	if (engine_style_saved != engine_style)
+		TTF_SetFontStyle(engine_font->id, engine_style);
+}
+
+void gfx_text_engine_end(void)
+{
+	if (engine_font && engine_style_saved != engine_style)
+		TTF_SetFontStyle(engine_font->id, engine_style_saved);
+	engine_font = NULL;
+}
+
+// the color of the game's text now, as RGB
+void gfx_text_fg_rgb(uint8_t *r, uint8_t *g, uint8_t *b)
+{
+	SDL_Color c = gfx.text.fg_color;
+	if (game->bpp == 8) {
+		SDL_Palette *pal = gfx_get_surface(gfx.screen)->format->palette;
+		if (pal && (int)(gfx.text.fg & 0xff) < pal->ncolors)
+			c = pal->colors[gfx.text.fg & 0xff];
+	}
+	*r = c.r;
+	*g = c.g;
+	*b = c.b;
+}
+
+// width of a character (a code point of the game's text, before the charmap)
+unsigned gfx_text_engine_advance(uint32_t ch)
+{
+	int minx, maxx, miny, maxy, advance;
+	if (!engine_font)
+		return 0;
+	if (TTF_GlyphMetrics32(engine_font->id, charmap_apply(ch), &minx, &maxx, &miny,
+				&maxy, &advance))
+		return 0;
+	return advance;
+}
+
+// draw a character with its top at y (as the game text: the line's top)
+void gfx_text_engine_draw(SDL_Surface *dst, int x, int y, uint32_t ch, SDL_Color color)
+{
+	if (!engine_font)
+		return;
+	SDL_Surface *glyph = TTF_RenderGlyph32_Blended(engine_font->id, charmap_apply(ch), color);
+	if (!glyph)
+		return;
+	SDL_Rect r = { x, y - engine_font->y_off, glyph->w, glyph->h };
+	SDL_CALL(SDL_BlitSurface, glyph, NULL, dst, &r);
+	SDL_FreeSurface(glyph);
 }

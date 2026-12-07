@@ -48,6 +48,14 @@ The following keybindings can be used in-game.
 | F11 | Toggle fullscreen mode (borderless)                       |
 | F12 | Open debugger REPL (debug builds only)                    |
 
+With the options below (games that wait for a click with `System.wait`):
+
+| Key                  | Action                                         | Option           |
+| -------------------- | ---------------------------------------------- | ---------------- |
+| up arrow / wheel up  | Open the backlog (games without one)           | `BACKLOG=1`      |
+| space                | Next page, as a click                          | `SPACEADVANCE=1` |
+| a                    | Toggle auto mode (a click switches it off)     | `AUTOMODE=1`     |
+
 Some games have game-specific key bindings.
 
 ### Isaku
@@ -113,6 +121,13 @@ The available configuration options are as follows:
 | TEXTHOOKSTDOUT    | `--texthook-stdout`    | Copy text to standard output                       |
 | TRANSITIONSPEED   | `--cg-load-frame-time` | Speed of transition effects (lower is faster)      |
 | MAPNOWALLSLIDE    | `--map-no-wallslide`   | Disable sliding along walls (Doukyuusei/Kakyuusei) |
+| BACKLOG           |                        | Native backlog, for games without one (YU-NO)      |
+| BACKLOGSIZE       |                        | Lines kept by the native backlog (default 100)     |
+| SPACEADVANCE      |                        | Space goes to the next page                        |
+| AUTOMODE          |                        | The A key toggles auto mode                        |
+| AUTOMODEDELAY     |                        | Auto mode: ms per character (default 40)           |
+| AUTOMODEWAIT      |                        | Auto mode: ms per page and after a voice (1000)    |
+| TEXTWINDOWDIM     |                        | Text window over full screen CGs: n% black (YU-NO) |
 
 See [CONTROLLER.md](CONTROLLER.md) for options related to gamepad support.
 
